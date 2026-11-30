@@ -1,8 +1,10 @@
+import sqlite3
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from image_detection import detect_designs
+from image_ids import BatchIdsDialog, IdRegistry, format_id
 from image_labels import BatchLabelsDialog, LabelOptionsDialog, LabelPreferences, label_settings_path
 from image_selection import images_in_folder, select_images
 
@@ -14,12 +16,16 @@ class ImageRenamer(ttk.Frame):
         self.folder = None
         self.images = []
         self.settings_path = settings_path if settings_path is not None else label_settings_path()
+        self.id_registry = IdRegistry(self.settings_path.with_name("ids.sqlite3"))
+        self.design_rows = {}
+        self.batch_ids = {}
         self.suffixes = {}
         self.label_rows = {}
         self.batch_labels = None
         self.include_subfolders = tk.BooleanVar(self, False)
         self.source = tk.StringVar(self, "Abre una carpeta o selecciona archivos JPG o JPEG.")
         self.count = tk.StringVar(self, "0 imágenes")
+        self.id_status = tk.StringVar(self, "")
         self.label_status = tk.StringVar(self, "")
 
         root.title("Image Renamer")
@@ -53,17 +59,19 @@ class ImageRenamer(ttk.Frame):
         table.grid(row=3, column=0, sticky="nsew")
         table.columnconfigure(0, weight=1)
         table.rowconfigure(0, weight=1)
-        self.image_list = ttk.Treeview(table, columns=("suffix", "label", "review", "folder"))
+        self.image_list = ttk.Treeview(table, columns=("id", "suffix", "label", "review", "folder"))
         self.image_list.heading("#0", text="Diseño / Archivo", anchor="w")
+        self.image_list.heading("id", text="ID", anchor="w")
         self.image_list.heading("suffix", text="Sufijo", anchor="w")
         self.image_list.heading("label", text="Distintivo", anchor="w")
         self.image_list.heading("review", text="Revisión", anchor="w")
         self.image_list.heading("folder", text="Carpeta", anchor="w")
-        self.image_list.column("#0", width=250, stretch=False)
-        self.image_list.column("suffix", width=105, stretch=False)
-        self.image_list.column("label", width=190, stretch=False)
-        self.image_list.column("review", width=205, stretch=False)
-        self.image_list.column("folder", width=185, minwidth=120)
+        self.image_list.column("#0", width=230, stretch=False)
+        self.image_list.column("id", width=75, stretch=False)
+        self.image_list.column("suffix", width=95, stretch=False)
+        self.image_list.column("label", width=185, stretch=False)
+        self.image_list.column("review", width=195, stretch=False)
+        self.image_list.column("folder", width=160, minwidth=120)
         vertical = ttk.Scrollbar(table, orient="vertical", command=self.image_list.yview)
         horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.image_list.xview)
         self.image_list.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
@@ -71,7 +79,13 @@ class ImageRenamer(ttk.Frame):
         vertical.grid(row=0, column=1, sticky="ns")
         horizontal.grid(row=1, column=0, sticky="ew")
 
-        ttk.Label(self, textvariable=self.count).grid(row=4, column=0, sticky="w", pady=(10, 0))
+        summary = ttk.Frame(self)
+        summary.grid(row=4, column=0, sticky="ew", pady=(10, 0))
+        ttk.Label(summary, textvariable=self.count).pack(side="left")
+        self.id_button = ttk.Button(summary, text="Asignar IDs…", command=self.edit_batch_ids)
+        self.id_button.state(["disabled"])
+        self.id_button.pack(side="right")
+        ttk.Label(summary, textvariable=self.id_status).pack(side="right", padx=(8, 8))
 
         labels = ttk.Frame(self)
         labels.grid(row=5, column=0, sticky="ew", pady=(10, 0))
@@ -88,6 +102,26 @@ class ImageRenamer(ttk.Frame):
             messagebox.showwarning(
                 "Distintivos", "No se pudo leer la configuración. Se cargó la lista inicial.", parent=root,
             )
+
+    def edit_batch_ids(self):
+        if not self.design_rows:
+            return
+
+        try:
+            registered = self.id_registry.registered_ids()
+        except (OSError, sqlite3.Error):
+            messagebox.showerror("IDs del lote", "No se pudo leer el registro de IDs.", parent=self.root)
+            return
+
+        dialog = BatchIdsDialog(self.root, self.design_rows, self.batch_ids, self.id_registry, registered)
+        if dialog.result is None:
+            return
+
+        self.batch_ids = dialog.result
+        for design, value in self.batch_ids.items():
+            self.image_list.set(self.design_rows[design], "id", format_id(value))
+        self.id_status.set("IDs confirmados")
+        self.id_button.configure(text="Editar IDs…")
 
     def edit_label_options(self):
         dialog = LabelOptionsDialog(
@@ -165,11 +199,15 @@ class ImageRenamer(ttk.Frame):
         self.suffixes.clear()
         self.label_rows.clear()
         self.batch_labels = None
+        self.design_rows.clear()
+        self.batch_ids = {}
 
         self.image_list.delete(*self.image_list.get_children())
         for number, group in groups.items():
             label = f"Diseño {number}" if number is not None else "Sin número de diseño"
             parent = self.image_list.insert("", "end", text=label, open=True)
+            if number is not None:
+                self.design_rows[number] = parent
             for image in group:
                 folder = image.path.parent
                 if self.folder is not None:
@@ -178,7 +216,7 @@ class ImageRenamer(ttk.Frame):
                 suffix = "" if image.suffix is None else image.suffix or "Sin sufijo"
                 row = self.image_list.insert(
                     parent, "end", text=image.path.name,
-                    values=(suffix, "", image.review_reason, location),
+                    values=("", suffix, "", image.review_reason, location),
                 )
                 if image.suffix is not None:
                     key = image.suffix.casefold()
@@ -186,6 +224,10 @@ class ImageRenamer(ttk.Frame):
                     self.label_rows[row] = key
                 if image.review_reason:
                     needs_review += 1
+
+        self.id_status.set("IDs pendientes" if self.design_rows else "")
+        self.id_button.configure(text="Asignar IDs…")
+        self.id_button.state(["!disabled"] if self.design_rows else ["disabled"])
 
         if self.suffixes:
             self.label_button.state(["!disabled"])

@@ -28,3 +28,11 @@ Al cargar un lote con diseños detectados, el cuadro **Distintivos del lote** mu
 En **Configurar lista…** puedes editar los valores del menú, uno por línea. La lista y los últimos valores confirmados se guardan en Windows. Cuando vuelvas a cargar imágenes, esos valores aparecerán como sugerencias y el lote quedará pendiente hasta que los confirmes. Usa **Distintivos…** para abrir el cuadro de nuevo.
 
 Para la prueba, abre un lote con `2 N.jpg` y `2.jpg`. Elige `non-private` para `N` y `semi-private recessed grip` para **Sin sufijo**. Carga otro lote con esos mismos sufijos, comprueba que se pide confirmación y cambia el valor de **Sin sufijo** a `semi-private t handle`. Revisa ambos resultados en la columna **Distintivo**.
+
+## Asignación y reutilización de IDs
+
+Abre **Asignar IDs…** y escribe el **ID inicial para diseños nuevos**. El campo empieza vacío en cada lote. Al lado, la app sugiere `000001` si el registro está vacío o el número que sigue al mayor ID registrado. Para confirmar una asignación con diseños nuevos, debes escribir el valor inicial. Los diseños nuevos se numeran en orden por su número original y saltan los IDs registrados. Cada ID se muestra con seis dígitos y se comparte entre las imágenes del diseño.
+
+Para reutilizar un ID, selecciona el diseño en el cuadro y elige el valor en **ID del diseño seleccionado**. Pulsa **Confirmar IDs** para guardar las asignaciones nuevas en el registro local y verlas en la columna **ID**. Los IDs registrados se conservan al editar un lote y al cerrar la app. Puedes revisar la asignación actual en **Editar IDs…**.
+
+Para la prueba, abre un lote con los diseños `2`, `3` y `10` y escribe `42` como valor inicial. Comprueba que reciben `000042`, `000043` y `000044`. Abre otro lote con una variante adicional del primer diseño y un diseño nuevo. Comprueba que el campo empieza vacío, selecciona `000042` para la variante y escribe `45` como valor inicial para asignar `000045` al diseño nuevo.
