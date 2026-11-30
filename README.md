@@ -39,7 +39,7 @@ Para la prueba, abre un lote con los diseños `2`, `3` y `10` y escribe `42` com
 
 ## Formato del nombre final
 
-Escribe un **Título común** para el lote. Con el ID y el distintivo confirmados, la columna **Nombre final** muestra el título, el ID de seis dígitos y el distintivo, seguidos de la extensión original. Cada lote nuevo empieza con el título vacío.
+Escribe un **Título común** para el lote. Con el ID y el distintivo confirmados, la columna **Nombre de salida** muestra el título, el ID de seis dígitos y el distintivo, seguidos de la extensión original. Cada lote nuevo empieza con el título vacío.
 
 En **Formato del nombre…**, puedes guardar un separador de un carácter y elegir minúsculas, mayúsculas o capitalización por palabra. El formato inicial usa minúsculas y guiones. El separador reemplaza los espacios y une el título, el ID y el distintivo. Se conservan los guiones que ya forman parte del texto. La app quita las tildes y convierte `ñ` en `n` en el título y el distintivo.
 
@@ -47,8 +47,16 @@ Para la prueba, asigna `000042` al diseño de `2 N.jpg` y confirma `non-private`
 
 ## Detección de archivos idénticos
 
-Al cargar un lote, la app calcula el SHA-256 del contenido de cada archivo. En la columna **Archivos idénticos**, las imágenes con el mismo contenido reciben el mismo número de grupo, aunque tengan nombres distintos o estén en carpetas diferentes. La columna **Carpeta** permite distinguir archivos con el mismo nombre. Los archivos que la app no puede leer quedan señalados en la misma columna de resultados.
+Al cargar un lote, la app calcula el SHA-256 del contenido de cada archivo. En la columna **Archivos idénticos**, las imágenes con el mismo contenido reciben el mismo número de grupo, aunque tengan nombres distintos o estén en carpetas diferentes. La columna **Carpeta de origen** permite distinguir archivos con el mismo nombre. Los archivos que la app no puede leer quedan señalados en la misma columna de resultados.
 
 Si encuentra coincidencias, la app abre **Archivos idénticos** antes de pedir los distintivos. Selecciona un archivo y pulsa **Incluir solo el archivo seleccionado**, o pulsa **Incluir todo el grupo** para conservar todas sus imágenes en el lote. Pulsa **Confirmar decisiones** para aplicar la selección. También puedes elegir **Decidir después** y volver al cuadro con **Duplicados…**.
 
 Para la prueba, haz una copia de un JPG con otro nombre y abre ambas junto con dos fotos visualmente parecidas entre sí. Comprueba que solo el original y su copia comparten un grupo. Elige cuál incluir y confirma. La otra fila debe indicar **Excluido** y quedar sin nombre final. Abre **Duplicados…** y vuelve a incluir todo el grupo. Comprueba que ambos archivos siguen en sus carpetas originales. Vuelve a cargar la selección para analizar cambios hechos en los archivos.
+
+## Vista previa y resolución de conflictos
+
+Elige una carpeta existente en **Carpeta de salida…**. La tabla muestra el original, su diseño, el ID y el nombre que tendría en esa carpeta. **Estado de salida** señala los nombres repetidos en el lote y los que ya están ocupados en el destino, sin distinguir mayúsculas y minúsculas. Si cambia el contenido de la carpeta, pulsa **Comprobar**.
+
+Selecciona una foto y pulsa **Corregir distintivo…** para editar su valor y recalcular el nombre. Deja el campo vacío para volver al valor del lote. **Excluir foto** retira su nombre de la comprobación y **Volver a incluir** la restaura. La copia de las imágenes corresponde al paso 8.
+
+Para probar ambos conflictos, carga dos fotos distintas llamadas `2 N.jpg` y `2 O.jpg`. Asígnales el ID `000042`, el título `sliding barn door` y el mismo distintivo `non-private`. Elige una carpeta que ya contenga `SLIDING-BARN-DOOR-000042-NON-PRIVATE.JPG`. Las dos filas deben mostrar ambos avisos. Corrige el distintivo de `2 N.jpg` a `non-private front` y comprueba que solo `2 O.jpg` sigue en conflicto. Excluye `2 O.jpg` y vuelve a incluirla para comprobar que su aviso desaparece y vuelve a aparecer.
