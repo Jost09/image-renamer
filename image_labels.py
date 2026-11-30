@@ -1,12 +1,13 @@
+import sqlite3
 import tkinter as tk
 from dataclasses import replace
 from tkinter import messagebox, simpledialog, ttk
 
 
 class LabelDialog(simpledialog.Dialog):
-    def __init__(self, parent, title, preferences, settings_path):
+    def __init__(self, parent, title, preferences, settings):
         self.preferences = preferences
-        self.settings_path = settings_path
+        self.settings = settings
         super().__init__(parent, title)
 
     def buttonbox(self):
@@ -19,8 +20,8 @@ class LabelDialog(simpledialog.Dialog):
     def save_preferences(self, preferences):
         if preferences != self.preferences:
             try:
-                preferences.save(self.settings_path)
-            except OSError:
+                self.settings.save(preferences)
+            except (OSError, sqlite3.Error):
                 messagebox.showerror(
                     "Distintivos", "No se pudo guardar la configuración de distintivos.", parent=self,
                 )
@@ -55,10 +56,10 @@ class LabelOptionsDialog(LabelDialog):
 class BatchLabelsDialog(LabelDialog):
     accept_text = "Confirmar distintivos"
 
-    def __init__(self, parent, suffixes, preferences, settings_path):
+    def __init__(self, parent, suffixes, preferences, settings):
         self.suffixes = suffixes
         self.fields = {}
-        super().__init__(parent, "Distintivos del lote", preferences, settings_path)
+        super().__init__(parent, "Distintivos del lote", preferences, settings)
 
     def body(self, body):
         header = ttk.Frame(body)
@@ -115,7 +116,7 @@ class BatchLabelsDialog(LabelDialog):
             self.canvas.yview_moveto((top + y + field.winfo_height() - bottom) / height)
 
     def edit_options(self):
-        dialog = LabelOptionsDialog(self, "Lista de distintivos", self.preferences, self.settings_path)
+        dialog = LabelOptionsDialog(self, "Lista de distintivos", self.preferences, self.settings)
         self.grab_set()
         self.preferences = dialog.preferences
         for field in self.fields.values():

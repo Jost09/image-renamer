@@ -47,7 +47,7 @@ class IdRegistry:
         self.path = path
 
     @contextmanager
-    def _open(self):
+    def transaction(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute(
@@ -56,11 +56,11 @@ class IdRegistry:
             yield connection
 
     def registered_ids(self):
-        with self._open() as connection:
+        with self.transaction() as connection:
             return {row[0] for row in connection.execute("SELECT id FROM design_ids")}
 
     def register(self, new_ids):
-        with self._open() as connection:
+        with self.transaction() as connection:
             connection.executemany("INSERT INTO design_ids (id) VALUES (?)", ((value,) for value in new_ids))
 
 
@@ -79,8 +79,10 @@ class BatchIdsDialog(simpledialog.Dialog):
         ttk.Label(start_row, text="ID inicial para diseños nuevos").pack(side="left", padx=(0, 10))
         start_field = ttk.Entry(start_row, textvariable=self.start, width=10)
         start_field.pack(side="left")
-        self.start_suggestion = ttk.Label(start_row)
-        self.start_suggestion.pack(side="left", padx=(10, 0))
+        self.suggestion_button = ttk.Button(
+            start_row, command=lambda: self.start.set(self.suggested_start), style="Action.TButton",
+        )
+        self.suggestion_button.pack(side="left", padx=(10, 0))
         ttk.Label(body, text="Los diseños nuevos se numeran en el orden de la tabla y saltan los IDs registrados.").pack(
             anchor="w", pady=(0, 8),
         )
@@ -132,8 +134,10 @@ class BatchIdsDialog(simpledialog.Dialog):
 
     def refresh_registered_options(self):
         next_id = max(self.registered, default=0) + 1
-        suggestion = f"Sugerido {format_id(next_id)}" if next_id <= MAX_ID else ""
-        self.start_suggestion.configure(text=suggestion)
+        self.suggested_start = format_id(next_id) if next_id <= MAX_ID else ""
+        self.suggestion_button.configure(
+            text=f"Usar ID sugerido ({self.suggested_start})" if self.suggested_start else "Sin ID sugerido",
+        )
         self.choice.configure(values=(NEW_ID, *(format_id(value) for value in sorted(self.registered))))
 
     def select_design(self, event=None):
@@ -157,6 +161,8 @@ class BatchIdsDialog(simpledialog.Dialog):
         self.update_preview()
 
     def update_preview(self, *_):
+        can_use_suggestion = self.suggested_start and len(self.reused) < len(self.designs)
+        self.suggestion_button.state(["!disabled"] if can_use_suggestion else ["disabled"])
         try:
             self.preview = plan_design_ids(self.designs, self.start.get(), self.reused, self.registered)
         except ValueError as error:

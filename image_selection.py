@@ -3,7 +3,7 @@ from os import walk
 from pathlib import Path
 
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg"}
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def select_images(paths: Iterable[str | Path]) -> list[Path]:
