@@ -2,6 +2,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from image_detection import detect_designs
 from image_selection import images_in_folder, select_images
 
 
@@ -22,7 +23,7 @@ class ImageRenamer(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
 
-        ttk.Label(self, text="Selección de imágenes", font=("Segoe UI", 18, "bold")).grid(
+        ttk.Label(self, text="Detección de diseños", font=("Segoe UI", 18, "bold")).grid(
             row=0, column=0, sticky="w", pady=(0, 14)
         )
 
@@ -46,11 +47,15 @@ class ImageRenamer(ttk.Frame):
         table.grid(row=3, column=0, sticky="nsew")
         table.columnconfigure(0, weight=1)
         table.rowconfigure(0, weight=1)
-        self.image_list = ttk.Treeview(table, columns=("name", "folder"), show="headings")
-        self.image_list.heading("name", text="Archivo", anchor="w")
+        self.image_list = ttk.Treeview(table, columns=("suffix", "review", "folder"))
+        self.image_list.heading("#0", text="Diseño / Archivo", anchor="w")
+        self.image_list.heading("suffix", text="Sufijo", anchor="w")
+        self.image_list.heading("review", text="Revisión", anchor="w")
         self.image_list.heading("folder", text="Carpeta", anchor="w")
-        self.image_list.column("name", width=210, stretch=False)
-        self.image_list.column("folder", width=450)
+        self.image_list.column("#0", width=250, stretch=False)
+        self.image_list.column("suffix", width=105, stretch=False)
+        self.image_list.column("review", width=205, stretch=False)
+        self.image_list.column("folder", width=185, minwidth=120)
         vertical = ttk.Scrollbar(table, orient="vertical", command=self.image_list.yview)
         horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.image_list.xview)
         self.image_list.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
@@ -108,20 +113,33 @@ class ImageRenamer(ttk.Frame):
 
     def show_images(self, images):
         self.images = images
+        groups = detect_designs(images)
+        designs = len(groups) - (None in groups)
+        needs_review = 0
+
         self.image_list.delete(*self.image_list.get_children())
-        for path in images:
-            folder = path.parent
-            if self.folder is not None:
-                folder = folder.relative_to(self.folder)
-            location = str(folder) if folder.parts else "Carpeta principal"
-            self.image_list.insert("", "end", values=(path.name, location))
+        for number, group in groups.items():
+            label = f"Diseño {number}" if number is not None else "Sin número de diseño"
+            parent = self.image_list.insert("", "end", text=label, open=True)
+            for image in group:
+                folder = image.path.parent
+                if self.folder is not None:
+                    folder = folder.relative_to(self.folder)
+                location = str(folder) if folder.parts else "Carpeta principal"
+                suffix = "" if image.suffix is None else image.suffix or "Sin sufijo"
+                self.image_list.insert(
+                    parent, "end", text=image.path.name,
+                    values=(suffix, image.review_reason, location),
+                )
+                if image.review_reason:
+                    needs_review += 1
 
         if not images:
             self.count.set("No se encontraron imágenes JPG o JPEG.")
-        elif len(images) == 1:
-            self.count.set("1 imagen")
         else:
-            self.count.set(f"{len(images)} imágenes")
+            image_count = "1 imagen" if len(images) == 1 else f"{len(images)} imágenes"
+            design_count = "1 diseño" if designs == 1 else f"{designs} diseños"
+            self.count.set(f"{image_count} · {design_count} · {needs_review} por revisar")
 
 
 def main():

@@ -12,3 +12,11 @@ python image_renamer.py
 - **Seleccionar archivos…** permite elegir varios JPG o JPEG en el selector de Windows. Cada selección confirmada reemplaza el lote anterior.
 
 Para la prueba, elige una carpeta con al menos una imagen en el primer nivel y otra en una subcarpeta. Marca y desmarca la casilla para comprobar que la imagen de la subcarpeta aparece y desaparece. Luego selecciona varios archivos sueltos y comprueba los nombres y el total en pantalla.
+
+## Detección de diseños
+
+Al cargar imágenes, la app las agrupa por el número inicial del nombre y ordena los diseños numéricamente. La columna **Sufijo** conserva la escritura original del distintivo. Si el nombre contiene solo el número, la columna muestra **Sin sufijo**.
+
+- En un lote, `2 N.jpg`, `2 O.jpg`, `2 S.jpg` y `2.jpg` deben aparecer bajo **Diseño 2**.
+- En otro lote, `3 Black.jpg`, `3 Grey.jpg` y `3 White.jpg` deben aparecer bajo **Diseño 3**.
+- `IMG_4821.jpg` aparece bajo **Sin número de diseño**. Los sufijos desconocidos (`2 Front.jpg`) o pegados al número (`2N.jpg`) quedan señalados en **Revisión**. La detección inicial reconoce `N`, `O`, `S`, `Black`, `Grey` y `White` sin distinguir mayúsculas y minúsculas. Si corriges un nombre en Windows, vuelve a cargar el lote para actualizar la detección.
