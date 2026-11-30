@@ -1,59 +1,6 @@
-import json
-import os
 import tkinter as tk
-from dataclasses import dataclass, field, replace
-from pathlib import Path
-from tempfile import NamedTemporaryFile
+from dataclasses import replace
 from tkinter import messagebox, simpledialog, ttk
-
-
-DEFAULT_OPTIONS = (
-    "non-private", "full-private", "semi-private",
-    "semi-private recessed grip", "semi-private t handle",
-    "black", "grey", "white",
-)
-
-
-def label_settings_path():
-    local_data = Path(os.environ.get("LOCALAPPDATA") or Path.home())
-    return local_data / "ImageRenamer" / "distintivos.json"
-
-
-@dataclass(frozen=True)
-class LabelPreferences:
-    options: tuple[str, ...] = DEFAULT_OPTIONS
-    suggestions: dict[str, str] = field(default_factory=dict)
-
-    @classmethod
-    def load(cls, path):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return cls()
-
-        if not isinstance(data, dict):
-            raise ValueError("Configuración de distintivos inválida")
-        options = data.get("options", list(DEFAULT_OPTIONS))
-        suggestions = data.get("suggestions", {})
-        if not isinstance(options, list) or not all(isinstance(value, str) for value in options):
-            raise ValueError("Lista de distintivos inválida")
-        if not isinstance(suggestions, dict) or not all(
-            isinstance(value, str) for value in suggestions.values()
-        ):
-            raise ValueError("Equivalencias de distintivos inválidas")
-        return cls(tuple(options), suggestions)
-
-    def save(self, path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
-        temporary_path = Path(temporary.name)
-        try:
-            with temporary:
-                json.dump({"options": self.options, "suggestions": self.suggestions}, temporary,
-                          ensure_ascii=False, indent=2)
-            temporary_path.replace(path)
-        finally:
-            temporary_path.unlink(missing_ok=True)
 
 
 class LabelDialog(simpledialog.Dialog):

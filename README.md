@@ -36,3 +36,11 @@ Abre **Asignar IDs…** y escribe el **ID inicial para diseños nuevos**. El cam
 Para reutilizar un ID, selecciona el diseño en el cuadro y elige el valor en **ID del diseño seleccionado**. Pulsa **Confirmar IDs** para guardar las asignaciones nuevas en el registro local y verlas en la columna **ID**. Los IDs registrados se conservan al editar un lote y al cerrar la app. Puedes revisar la asignación actual en **Editar IDs…**.
 
 Para la prueba, abre un lote con los diseños `2`, `3` y `10` y escribe `42` como valor inicial. Comprueba que reciben `000042`, `000043` y `000044`. Abre otro lote con una variante adicional del primer diseño y un diseño nuevo. Comprueba que el campo empieza vacío, selecciona `000042` para la variante y escribe `45` como valor inicial para asignar `000045` al diseño nuevo.
+
+## Formato del nombre final
+
+Escribe un **Título común** para el lote. Con el ID y el distintivo confirmados, la columna **Nombre final** muestra el título, el ID de seis dígitos y el distintivo, seguidos de la extensión original. Cada lote nuevo empieza con el título vacío.
+
+En **Formato del nombre…**, puedes guardar un separador de un carácter y elegir minúsculas, mayúsculas o capitalización por palabra. El formato inicial usa minúsculas y guiones. El separador reemplaza los espacios y une el título, el ID y el distintivo. Se conservan los guiones que ya forman parte del texto. La app quita las tildes y convierte `ñ` en `n` en el título y el distintivo.
+
+Para la prueba, asigna `000042` al diseño de `2 N.jpg` y confirma `non-private` para el sufijo `N`. Escribe `sliding barn door` y elige **Capitalización por palabra** para ver `Sliding-Barn-Door-000042-Non-Private.jpg`. Cambia el separador a `_` y escribe `Puerta de diseño` para ver `Puerta_De_Diseno_000042_Non-Private.jpg`. Al reiniciar, comprueba que el separador y la capitalización siguen seleccionados.
