@@ -57,6 +57,14 @@ Para la prueba, haz una copia de un JPG con otro nombre y abre ambas junto con d
 
 Elige una carpeta existente en **Carpeta de salida…**. La tabla muestra el original, su diseño, el ID y el nombre que tendría en esa carpeta. **Estado de salida** señala los nombres repetidos en el lote y los que ya están ocupados en el destino, sin distinguir mayúsculas y minúsculas. Si cambia el contenido de la carpeta, pulsa **Comprobar**.
 
-Selecciona una foto y pulsa **Corregir distintivo…** para editar su valor y recalcular el nombre. Deja el campo vacío para volver al valor del lote. **Excluir foto** retira su nombre de la comprobación y **Volver a incluir** la restaura. La copia de las imágenes corresponde al paso 8.
+Selecciona una foto y pulsa **Corregir distintivo…** para editar su valor y recalcular el nombre. Deja el campo vacío para volver al valor del lote. **Excluir foto** retira su nombre de la comprobación y **Volver a incluir** la restaura.
 
 Para probar ambos conflictos, carga dos fotos distintas llamadas `2 N.jpg` y `2 O.jpg`. Asígnales el ID `000042`, el título `sliding barn door` y el mismo distintivo `non-private`. Elige una carpeta que ya contenga `SLIDING-BARN-DOOR-000042-NON-PRIVATE.JPG`. Las dos filas deben mostrar ambos avisos. Corrige el distintivo de `2 N.jpg` a `non-private front` y comprueba que solo `2 O.jpg` sigue en conflicto. Excluye `2 O.jpg` y vuelve a incluirla para comprobar que su aviso desaparece y vuelve a aparecer.
+
+## Copia con los nombres aprobados
+
+Pulsa **Nueva carpeta…**, elige dónde crearla y escribe su nombre. Cuando todas las fotos incluidas tengan un nombre listo, pulsa **Copiar imágenes…** y confirma la cantidad y el destino. La app vuelve a comprobar los nombres y guarda todas las copias en la misma carpeta, con los nombres y extensiones de la vista previa. Los originales conservan su nombre y ubicación y los archivos del destino se conservan.
+
+Al terminar, la app muestra cuántas imágenes se copiaron. Si alguna falla, el informe muestra su origen, el destino previsto y el motivo. Puedes corregir la causa y volver a copiar las que queden listas.
+
+Para la prueba, carga dos fotos distintas de un mismo diseño, confirma su ID y sus distintivos y crea una carpeta nueva. Compara los nombres y el total con la vista previa. Usa `Get-FileHash -Algorithm SHA256` con cada original y su copia para comprobar que tienen el mismo contenido. Para comprobar el informe de fallos, cambia temporalmente el nombre de una foto después de preparar la vista previa y ejecuta la copia. Comprueba que la otra foto se copia y que el informe identifica la que falta.

@@ -18,6 +18,10 @@ RESERVED_NAMES = {
 }
 
 
+def is_reserved_name(name: str) -> bool:
+    return name.partition(".")[0].rstrip(" ").upper() in RESERVED_NAMES
+
+
 @dataclass(frozen=True)
 class NameFormat:
     separator: str = "-"
@@ -50,7 +54,7 @@ class NameFormat:
         name = stem + extension
         if INVALID_NAME_CHARACTERS.search(name):
             raise ValueError("El título o el distintivo contiene caracteres no válidos en Windows.")
-        if name.partition(".")[0].rstrip(" ").upper() in RESERVED_NAMES:
+        if is_reserved_name(name):
             raise ValueError("El nombre está reservado en Windows.")
         if len(name.encode("utf-16-le")) > 510:
             raise ValueError("El nombre supera el límite de 255 caracteres de Windows.")

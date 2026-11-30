@@ -6,13 +6,15 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Event, Thread
 from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter.scrolledtext import ScrolledText
 
 from duplicate_dialog import DuplicateDialog
+from image_copy import copy_images
 from image_detection import detect_designs
 from image_duplicates import scan_duplicates
 from image_ids import BatchIdsDialog, IdRegistry, format_id
 from image_labels import BatchLabelsDialog, LabelOptionsDialog
-from image_names import NameFormatDialog
+from image_names import INVALID_NAME_CHARACTERS, NameFormatDialog, is_reserved_name
 from image_preferences import AppPreferences, preferences_path
 from image_selection import images_in_folder, select_images
 
@@ -45,6 +47,8 @@ class ImageRenamer(ttk.Frame):
         self.excluded_images = set()
         self.destination = None
         self.destination_names = None
+        self.copied_names = {}
+        self.copying = False
         self.destination_status = tk.StringVar(self, "Elige una carpeta de salida para comprobar los nombres.")
         self.preview_status = tk.StringVar(self, "")
         self.selecting_source = False
@@ -93,11 +97,14 @@ class ImageRenamer(ttk.Frame):
         self.destination_button = ttk.Button(output, text="Carpeta de salida…", command=self.choose_destination)
         self.destination_button.state(["disabled"])
         self.destination_button.grid(row=0, column=0, sticky="nw")
+        self.new_destination_button = ttk.Button(output, text="Nueva carpeta…", command=self.create_destination)
+        self.new_destination_button.state(["disabled"])
+        self.new_destination_button.grid(row=0, column=1, sticky="nw", padx=(8, 0))
         self.check_destination_button = ttk.Button(output, text="Comprobar", command=self.check_destination)
         self.check_destination_button.state(["disabled"])
-        self.check_destination_button.grid(row=0, column=1, sticky="nw", padx=8)
+        self.check_destination_button.grid(row=0, column=2, sticky="nw", padx=8)
         destination_label = ttk.Label(output, textvariable=self.destination_status)
-        destination_label.grid(row=0, column=2, sticky="ew")
+        destination_label.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 0))
         destination_label.bind("<Configure>", lambda event: destination_label.configure(wraplength=event.width))
 
         table = ttk.Frame(self)
@@ -137,6 +144,9 @@ class ImageRenamer(ttk.Frame):
         self.override_button.grid(row=0, column=1, padx=(8, 8))
         self.exclude_button = ttk.Button(preview, text="Excluir foto", command=self.toggle_image_exclusion)
         self.exclude_button.grid(row=0, column=2, sticky="e")
+        self.copy_button = ttk.Button(preview, text="Copiar imágenes…", command=self.copy_preview)
+        self.copy_button.state(["disabled"])
+        self.copy_button.grid(row=0, column=3, sticky="e", padx=(8, 0))
         self.image_list.bind("<<TreeviewSelect>>", self.update_preview_actions)
         self.update_preview_actions()
 
@@ -260,13 +270,46 @@ class ImageRenamer(ttk.Frame):
             filedialog.askdirectory, title="Carpeta de salida", mustexist=True, **options,
         )
         if folder:
-            self.destination = Path(folder)
-            self.check_destination_button.state(["!disabled"])
-            self.check_destination()
+            self.set_destination(Path(folder))
+
+    def create_destination(self):
+        options = {"initialdir": str(self.destination.parent)} if self.destination is not None else {}
+        parent = self.select_source(
+            filedialog.askdirectory, title="Dónde crear la carpeta de salida", mustexist=True, **options,
+        )
+        if not parent:
+            return
+
+        name = self.select_source(
+            simpledialog.askstring, title="Nueva carpeta de salida", prompt=f"Nombre de la carpeta en:\n{parent}",
+        )
+        if name is None:
+            return
+        name = name.strip()
+        if not name or name.endswith(".") or INVALID_NAME_CHARACTERS.search(name) or is_reserved_name(name):
+            messagebox.showerror("Nueva carpeta de salida", "Escribe un nombre de carpeta válido.", parent=self.root)
+            return
+
+        folder = Path(parent) / name
+        try:
+            folder.mkdir()
+        except OSError as error:
+            messagebox.showerror(
+                "Nueva carpeta de salida", f"No se pudo crear la carpeta.\n\n{folder}\n\n{error}", parent=self.root,
+            )
+            return
+        self.set_destination(folder)
+
+    def set_destination(self, folder):
+        if folder != self.destination:
+            self.copied_names.clear()
+        self.destination = folder
+        self.check_destination_button.state(["!disabled"])
+        self.check_destination()
 
     def check_destination(self):
         if self.destination is None:
-            return
+            return {}
 
         try:
             self.destination_names = {entry.name.casefold() for entry in self.destination.iterdir()}
@@ -275,7 +318,83 @@ class ImageRenamer(ttk.Frame):
             self.destination_status.set(f"No se pudo comprobar {self.destination}")
         else:
             self.destination_status.set(str(self.destination))
-        self.update_final_names()
+        return self.update_final_names()
+
+    def copy_preview(self):
+        if self.copying or self.duplicate_scan is not None or self.destination is None:
+            return
+
+        destination = self.destination
+        names = self.check_destination()
+        if not names:
+            messagebox.showwarning(
+                "Copiar imágenes", "Revisa el destino y resuelve los conflictos y pendientes de la vista previa.",
+                parent=self.root,
+            )
+            return
+        quantity = "1 imagen" if len(names) == 1 else f"{len(names)} imágenes"
+        if not messagebox.askokcancel(
+            "Copiar imágenes", f"¿Copiar {quantity} con los nombres de la vista previa?\n\n{destination}",
+            parent=self.root,
+        ):
+            return
+
+        if self.check_destination() != names:
+            messagebox.showwarning(
+                "Copiar imágenes", "La vista previa cambió. Revísala antes de copiar.", parent=self.root,
+            )
+            return
+
+        self.copying = True
+        self.copy_button.state(["disabled"])
+        dialog = tk.Toplevel(self.root, padx=16, pady=16)
+        dialog.title("Copiar imágenes")
+        dialog.transient(self.root)
+        dialog.protocol("WM_DELETE_WINDOW", lambda: None)
+        status = ttk.Label(dialog, text="Copiando imágenes…")
+        status.pack(anchor="w")
+        progress = ttk.Progressbar(dialog, mode="indeterminate", length=300)
+        progress.pack(fill="x", pady=(8, 0))
+        progress.start()
+        dialog.grab_set()
+
+        results = SimpleQueue()
+        Thread(target=lambda: results.put(copy_images(destination, names))).start()
+
+        def show_result():
+            try:
+                failures = results.get_nowait()
+            except Empty:
+                self.after(50, show_result)
+                return
+
+            copied = {path: name for path, name in names.items() if path not in failures}
+            self.copied_names.update(copied)
+            self.copying = False
+            self.check_destination()
+            progress.stop()
+            progress.destroy()
+            if not failures:
+                dialog.destroy()
+                messagebox.showinfo(
+                    "Copiar imágenes", f"Imágenes copiadas: {len(copied)}\n\n{destination}", parent=self.root,
+                )
+                return
+
+            status.configure(text=f"Copiadas: {len(copied)} · Fallidas: {len(failures)}")
+            report = ScrolledText(dialog, width=70, height=min(18, 4 * len(failures)), wrap="word")
+            report.insert("1.0", "\n\n".join(
+                f"{path}\n→ {destination / names[path]}\n{error}" for path, error in failures.items()
+            ))
+            report.configure(state="disabled")
+            report.pack(fill="both", expand=True, pady=8)
+            close = ttk.Button(dialog, text="Cerrar", command=dialog.destroy)
+            close.pack(anchor="e")
+            close.focus_set()
+            dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+            dialog.bind("<Escape>", lambda _event: dialog.destroy())
+
+        self.after(50, show_result)
 
     def selected_image(self):
         selection = self.image_list.selection()
@@ -368,7 +487,8 @@ class ImageRenamer(ttk.Frame):
             for path, (_, design, image) in self.image_rows.items()
         }
         counts = Counter(name.casefold() for name, _ in candidates.values() if name)
-        ready = conflicts = pending = 0
+        ready = {}
+        copied = conflicts = pending = 0
         for path, (name, issue) in candidates.items():
             row, _, _ = self.image_rows[path]
             tag = ""
@@ -379,7 +499,9 @@ class ImageRenamer(ttk.Frame):
                 problems = []
                 if counts[key] > 1:
                     problems.append("Nombre repetido")
-                if self.destination_names is not None and key in self.destination_names:
+                exists = self.destination_names is not None and key in self.destination_names
+                already_copied = exists and self.copied_names.get(path) == name
+                if exists and not already_copied:
                     problems.append("Ya existe en destino")
                 if problems:
                     issue = " · ".join(problems)
@@ -388,19 +510,27 @@ class ImageRenamer(ttk.Frame):
                 elif self.destination_names is None:
                     issue = "Falta carpeta de salida" if self.destination is None else "Destino sin comprobar"
                     pending += 1
+                elif already_copied:
+                    issue = "Copiada"
+                    copied += 1
                 else:
                     issue = "Lista"
-                    ready += 1
+                    ready[path] = name
             else:
                 pending += 1
             self.image_list.set(row, "name", name)
             self.image_list.set(row, "output", issue)
             self.image_list.item(row, tags=(tag,) if tag else ())
 
-        summary = f"{ready} listas · {conflicts} con conflicto · {pending} pendientes"
+        summary = f"{len(ready)} listas · {conflicts} con conflicto · {pending} pendientes"
+        if copied:
+            summary += f" · {copied} copiadas"
         if self.excluded_images:
             summary += f" · {len(self.excluded_images)} excluidas"
         self.preview_status.set(summary if candidates else "")
+        can_copy = bool(ready) and not (conflicts or pending or self.copying or self.duplicate_scan is not None)
+        self.copy_button.state(["!disabled"] if can_copy else ["disabled"])
+        return ready if can_copy else {}
 
     def edit_batch_ids(self):
         if self.duplicate_scan is not None or not self.active_designs:
@@ -504,8 +634,10 @@ class ImageRenamer(ttk.Frame):
         self.duplicate_button.state(["disabled"])
         self.destination = None
         self.destination_names = None
+        self.copied_names.clear()
         self.destination_status.set("Elige una carpeta de salida para comprobar los nombres.")
         self.destination_button.state(["!disabled"] if images else ["disabled"])
+        self.new_destination_button.state(["!disabled"] if images else ["disabled"])
         self.check_destination_button.state(["disabled"])
         self.image_rows = {}
         self.paths_by_row = {}
