@@ -1,6 +1,6 @@
 import sqlite3
 import tkinter as tk
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -10,13 +10,14 @@ from tkinter.scrolledtext import ScrolledText
 
 from duplicate_dialog import DuplicateDialog
 from image_copy import copy_images
-from image_detection import detect_designs
+from image_detection import SpecialRules, design_title, detect_designs
 from image_duplicates import scan_duplicates
 from image_ids import BatchIdsDialog, IdRegistry, format_id
 from image_labels import BatchLabelsDialog, LabelOptionsDialog
 from image_names import INVALID_NAME_CHARACTERS, NameFormatDialog, is_reserved_name
 from image_preferences import AppPreferences, preferences_path
 from image_selection import images_in_folder, select_images
+from special_rules_dialog import SpecialRulesDialog
 
 
 class ImageRenamer(ttk.Frame):
@@ -33,6 +34,7 @@ class ImageRenamer(ttk.Frame):
         self.suffixes = {}
         self.image_rows = {}
         self.paths_by_row = {}
+        self.special_rules = SpecialRules()
         self.batch_labels = {}
         self.label_overrides = {}
         self.batch_title = tk.StringVar(self, "")
@@ -90,6 +92,9 @@ class ImageRenamer(ttk.Frame):
         ttk.Button(naming, text="Formato del nombre…", command=self.edit_name_format).grid(
             row=0, column=2, padx=(8, 0),
         )
+        self.rules_button = ttk.Button(naming, text="Funciones especiales…", command=self.edit_special_rules)
+        self.rules_button.state(["disabled"])
+        self.rules_button.grid(row=0, column=3, padx=(8, 0))
 
         output = ttk.Frame(self)
         output.grid(row=4, column=0, sticky="ew", pady=(0, 8))
@@ -408,8 +413,16 @@ class ImageRenamer(ttk.Frame):
         self.exclude_button.state(["!disabled"] if path is not None else ["disabled"])
         self.exclude_button.configure(text="Volver a incluir" if excluded else "Excluir foto")
 
-    def photo_label(self, path, suffix):
-        return self.label_overrides.get(path, self.batch_labels.get(suffix.casefold(), ""))
+    def photo_label(self, image):
+        if image.path in self.label_overrides:
+            return self.label_overrides[image.path]
+        values = []
+        for part in image.label_parts:
+            value = part.replacement if part.replacement is not None else self.batch_labels.get(part.source.casefold())
+            if not value:
+                return ""
+            values.append(value)
+        return " ".join(values)
 
     def edit_image_label(self):
         path = self.selected_image()
@@ -422,7 +435,7 @@ class ImageRenamer(ttk.Frame):
 
         label = simpledialog.askstring(
             "Corregir distintivo", f"{path.name}\n\nDeja el campo vacío para usar el distintivo del lote.",
-            initialvalue=self.photo_label(path, image.suffix), parent=self.root,
+            initialvalue=self.photo_label(image), parent=self.root,
         )
         if label is None or self.closed:
             return
@@ -461,17 +474,18 @@ class ImageRenamer(ttk.Frame):
         self.preferences = preferences
         self.update_final_names()
 
-    def preview_name(self, path, design, suffix, title):
+    def preview_name(self, image, design, title):
+        path = image.path
         if path in self.excluded_images:
             return "", "Excluida"
         if design is None:
-            return "", "Falta número de diseño"
+            return "", "Revisa el grupo" if self.special_rules.enabled else "Falta número de diseño"
         if not title:
             return "", "Falta título común"
         design_id = self.batch_ids.get(design)
         if design_id is None:
             return "", "Falta asignar ID"
-        label = self.photo_label(path, suffix)
+        label = self.photo_label(image)
         if not label:
             return "", "Falta confirmar distintivo"
 
@@ -483,7 +497,7 @@ class ImageRenamer(ttk.Frame):
     def update_final_names(self, *_):
         title = self.batch_title.get().strip()
         candidates = {
-            path: self.preview_name(path, design, image.suffix, title)
+            path: self.preview_name(image, design, title)
             for path, (_, design, image) in self.image_rows.items()
         }
         counts = Counter(name.casefold() for name, _ in candidates.values() if name)
@@ -572,6 +586,27 @@ class ImageRenamer(ttk.Frame):
         self.batch_labels.update(dialog.result)
         self.update_batch_details()
 
+    def edit_special_rules(self):
+        dialog = SpecialRulesDialog(self.root, self.special_rules)
+        if self.closed or dialog.result is None or dialog.result == self.special_rules:
+            return
+
+        self.special_rules = dialog.result
+        self.rules_button.configure(
+            text="Funciones especiales activas…" if self.special_rules.enabled else "Funciones especiales…",
+        )
+        groups = detect_designs(self.images, self.special_rules)
+        previous_members = defaultdict(set)
+        for path, (_, design, _) in self.image_rows.items():
+            previous_members[design].add(path)
+        self.batch_ids = {
+            design: value for design, value in self.batch_ids.items()
+            if design in groups and previous_members[design] == {image.path for image in groups[design]}
+        }
+        self.render_detection(groups)
+        if self.update_batch_details():
+            self.edit_batch_labels()
+
     def select_source(self, chooser, **options):
         self.selecting_source = True
         try:
@@ -628,7 +663,9 @@ class ImageRenamer(ttk.Frame):
     def show_images(self, images):
         self.cancel_duplicate_scan()
         self.images = images
-        groups = detect_designs(images)
+        self.special_rules = SpecialRules()
+        self.rules_button.configure(text="Funciones especiales…")
+        self.rules_button.state(["!disabled"] if images else ["disabled"])
         self.duplicate_groups = []
         self.excluded_images = set()
         self.duplicate_button.state(["disabled"])
@@ -643,16 +680,28 @@ class ImageRenamer(ttk.Frame):
         self.paths_by_row = {}
         self.batch_labels = {}
         self.label_overrides = {}
-        self.design_rows.clear()
         self.batch_ids = {}
         self.batch_title.set("")
 
+        self.render_detection(detect_designs(images))
+        self.start_duplicate_scan()
+        self.update_batch_details()
+
+    def render_detection(self, groups):
+        selected = self.selected_image()
+        duplicate_statuses = {
+            path: self.image_list.set(row, "duplicate") for path, (row, _, _) in self.image_rows.items()
+        }
+        self.image_rows.clear()
+        self.paths_by_row.clear()
+        self.design_rows.clear()
         self.image_list.delete(*self.image_list.get_children())
-        for number, group in groups.items():
-            label = f"Diseño {number}" if number is not None else "Sin número de diseño"
+        unassigned = "Sin diseño asignado" if self.special_rules.enabled else "Sin número de diseño"
+        for design, group in groups.items():
+            label = design_title(design) if design is not None else unassigned
             parent = self.image_list.insert("", "end", text=label, open=True)
-            if number is not None:
-                self.design_rows[number] = parent
+            if design is not None:
+                self.design_rows[design] = parent
             for image in group:
                 folder = image.path.parent
                 if self.folder is not None:
@@ -661,31 +710,34 @@ class ImageRenamer(ttk.Frame):
                 suffix = "" if image.suffix is None else image.suffix or "Sin sufijo"
                 row = self.image_list.insert(
                     parent, "end", text=image.path.name,
-                    values=("", "", "", "", "", suffix, image.review_reason, location),
+                    values=("", "", "", "", duplicate_statuses.get(image.path, ""), suffix, image.review_reason, location),
                 )
-                self.image_rows[image.path] = (row, number, image)
+                self.image_rows[image.path] = (row, design, image)
                 self.paths_by_row[row] = image.path
 
-        self.start_duplicate_scan()
-        self.update_batch_details()
+        if selected in self.image_rows:
+            row, _, _ = self.image_rows[selected]
+            self.image_list.selection_set(row)
+            self.image_list.focus(row)
+            self.image_list.see(row)
 
     def update_batch_details(self):
         self.active_designs = set()
         self.suffixes = {}
-        pending_labels = set()
+        pending_labels = False
         needs_review = 0
         for path, (row, design, image) in self.image_rows.items():
             label = ""
             design_id = None
             if path not in self.excluded_images:
                 needs_review += bool(image.review_reason)
-                if image.suffix is not None:
+                if design is not None:
                     self.active_designs.add(design)
-                    key = image.suffix.casefold()
-                    self.suffixes.setdefault(key, image.suffix)
-                    label = self.photo_label(path, image.suffix)
-                    if not label:
-                        pending_labels.add(key)
+                    for part in image.label_parts:
+                        if part.replacement is None:
+                            self.suffixes.setdefault(part.source.casefold(), part.source)
+                    label = self.photo_label(image)
+                    pending_labels |= not label
                     design_id = self.batch_ids.get(design)
             self.image_list.set(row, "label", label)
             self.image_list.set(row, "id", "" if design_id is None else format_id(design_id))
@@ -707,7 +759,7 @@ class ImageRenamer(ttk.Frame):
 
         self.label_button.state(["!disabled"] if self.suffixes and self.duplicate_scan is None else ["disabled"])
         label_status = ""
-        if self.suffixes:
+        if designs:
             label_status = "Distintivos pendientes de confirmar" if pending_labels else "Distintivos confirmados"
         self.label_status.set(label_status)
 
@@ -721,6 +773,7 @@ class ImageRenamer(ttk.Frame):
 
         self.update_final_names()
         self.update_preview_actions()
+        return pending_labels
 
 
 def main():

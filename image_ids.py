@@ -3,6 +3,8 @@ import tkinter as tk
 from contextlib import closing, contextmanager
 from tkinter import messagebox, simpledialog, ttk
 
+from image_detection import design_sort_key, design_title
+
 
 MAX_ID = 999_999
 NEW_ID = "Asignar nuevo"
@@ -20,7 +22,7 @@ def plan_design_ids(designs, start, reused, registered):
         raise ValueError("Elige un ID anterior del registro.")
 
     assignments = reused.copy()
-    new_designs = sorted(set(designs) - reused.keys())
+    new_designs = sorted(set(designs) - reused.keys(), key=design_sort_key)
     if not new_designs:
         return assignments
 
@@ -64,7 +66,7 @@ class IdRegistry:
 
 class BatchIdsDialog(simpledialog.Dialog):
     def __init__(self, parent, designs, assignments, registry, registered):
-        self.designs = tuple(sorted(designs))
+        self.designs = tuple(sorted(designs, key=design_sort_key))
         self.reused = assignments.copy()
         self.registry = registry
         self.registered = registered
@@ -79,7 +81,7 @@ class BatchIdsDialog(simpledialog.Dialog):
         start_field.pack(side="left")
         self.start_suggestion = ttk.Label(start_row)
         self.start_suggestion.pack(side="left", padx=(10, 0))
-        ttk.Label(body, text="Los diseños nuevos se numeran en orden y saltan los IDs registrados.").pack(
+        ttk.Label(body, text="Los diseños nuevos se numeran en el orden de la tabla y saltan los IDs registrados.").pack(
             anchor="w", pady=(0, 8),
         )
 
@@ -95,8 +97,8 @@ class BatchIdsDialog(simpledialog.Dialog):
         self.rows.configure(yscrollcommand=scrollbar.set)
         self.rows.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
-        for design in self.designs:
-            self.rows.insert("", "end", iid=str(design), text=f"Diseño {design}")
+        for index, design in enumerate(self.designs):
+            self.rows.insert("", "end", iid=str(index), text=design_title(design))
 
         reuse_row = ttk.Frame(body)
         reuse_row.pack(fill="x", pady=(8, 4))
@@ -106,8 +108,8 @@ class BatchIdsDialog(simpledialog.Dialog):
         self.refresh_registered_options()
         self.choice.bind("<<ComboboxSelected>>", self.choose_id)
         self.rows.bind("<<TreeviewSelect>>", self.select_design)
-        self.rows.selection_set(str(self.designs[0]))
-        self.rows.focus(str(self.designs[0]))
+        self.rows.selection_set("0")
+        self.rows.focus("0")
         self.select_design()
 
         self.status = ttk.Label(body, wraplength=410)
@@ -141,12 +143,12 @@ class BatchIdsDialog(simpledialog.Dialog):
             self.choice.state(["disabled"])
             return
 
-        value = self.reused.get(int(selection[0]))
+        value = self.reused.get(self.designs[int(selection[0])])
         self.choice.set(NEW_ID if value is None else format_id(value))
         self.choice.state(["!disabled"])
 
     def choose_id(self, event):
-        design = int(self.rows.selection()[0])
+        design = self.designs[int(self.rows.selection()[0])]
         choice = self.choice.get()
         if choice == NEW_ID:
             self.reused.pop(design, None)
@@ -165,10 +167,10 @@ class BatchIdsDialog(simpledialog.Dialog):
             self.status.configure(text="")
             self.confirm_button.state(["!disabled"])
 
-        for design in self.designs:
+        for index, design in enumerate(self.designs):
             value = (self.preview or self.reused).get(design)
             source = "Anterior" if design in self.reused else "Nuevo"
-            self.rows.item(str(design), values=(source, "" if value is None else format_id(value)))
+            self.rows.item(str(index), values=(source, "" if value is None else format_id(value)))
 
     def validate(self):
         if self.preview is None:

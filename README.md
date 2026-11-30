@@ -68,3 +68,13 @@ Pulsa **Nueva carpeta…**, elige dónde crearla y escribe su nombre. Cuando tod
 Al terminar, la app muestra cuántas imágenes se copiaron. Si alguna falla, el informe muestra su origen, el destino previsto y el motivo. Puedes corregir la causa y volver a copiar las que queden listas.
 
 Para la prueba, carga dos fotos distintas de un mismo diseño, confirma su ID y sus distintivos y crea una carpeta nueva. Compara los nombres y el total con la vista previa. Usa `Get-FileHash -Algorithm SHA256` con cada original y su copia para comprobar que tienen el mismo contenido. Para comprobar el informe de fallos, cambia temporalmente el nombre de una foto después de preparar la vista previa y ejecuta la copia. Comprueba que la otra foto se copia y que el informe identifica la que falta.
+
+## Funciones especiales por lote
+
+Con las fotos cargadas, abre **Funciones especiales…** y marca **Activar reglas para este lote**. Escribe un texto por línea en **Agrupar por texto**. La app busca cada palabra, número o frase completa en cualquier posición del nombre sin extensión, sin distinguir mayúsculas y minúsculas. Por ejemplo, `4` coincide con `Puerta 4 N.jpg` y `Puerta_4_S.jpg`. Si una foto coincide con varios textos de agrupación, quedará pendiente para revisión. Para las fotos sin coincidencia se usa el número inicial.
+
+En **Buscar o reemplazar distintivos**, escribe una regla por línea. Usa `N = non-private` para definir el valor de salida o escribe solo `N` para elegirlo al confirmar los distintivos del lote. La app combina las coincidencias en el orden en que aparecen en el nombre. El texto que sigue al identificador de diseño y queda sin cubrir por las reglas sigue disponible para confirmar en **Distintivos…**.
+
+Pulsa **Aplicar al lote** para ver los grupos y los distintivos actualizados. Los grupos que cambian de composición requieren confirmar sus IDs de nuevo. Al desmarcar las reglas vuelve la detección por número inicial. Cada lote nuevo empieza con las reglas desactivadas.
+
+Para la prueba, carga fotos distintas llamadas `Puerta 4 N Black.jpg`, `Puerta 4 S Black.jpg` y `Puerta 14 N.jpg`. Agrupa por `4` y añade las reglas `N = non-private`, `S = semi-private` y `Black`. Confirma `black` en **Distintivos…**. Comprueba que las primeras dos fotos comparten el mismo diseño y que sus distintivos son `non-private black` y `semi-private black`. La foto con `14` queda pendiente. Desmarca las reglas y comprueba que vuelve el aviso por falta de número inicial en las tres fotos.
