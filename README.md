@@ -20,3 +20,11 @@ Al cargar imágenes, la app las agrupa por el número inicial del nombre y orden
 - En un lote, `2 N.jpg`, `2 O.jpg`, `2 S.jpg` y `2.jpg` deben aparecer bajo **Diseño 2**.
 - En otro lote, `3 Black.jpg`, `3 Grey.jpg` y `3 White.jpg` deben aparecer bajo **Diseño 3**.
 - `IMG_4821.jpg` aparece bajo **Sin número de diseño**. Los sufijos desconocidos (`2 Front.jpg`) o pegados al número (`2N.jpg`) quedan señalados en **Revisión**. La detección inicial reconoce `N`, `O`, `S`, `Black`, `Grey` y `White` sin distinguir mayúsculas y minúsculas. Si corriges un nombre en Windows, vuelve a cargar el lote para actualizar la detección.
+
+## Distintivos por lote
+
+Al cargar un lote con diseños detectados, el cuadro **Distintivos del lote** muestra un campo por sufijo. Por ejemplo, `2 N.jpg` y `3 n.jpg` comparten un campo, y `2.jpg` tiene su propio campo **Sin sufijo**. Elige un valor de la lista o escribe uno y pulsa **Confirmar distintivos** para verlo en la tabla. Los avisos de **Revisión** siguen visibles.
+
+En **Configurar lista…** puedes editar los valores del menú, uno por línea. La lista y los últimos valores confirmados se guardan en Windows. Cuando vuelvas a cargar imágenes, esos valores aparecerán como sugerencias y el lote quedará pendiente hasta que los confirmes. Usa **Distintivos…** para abrir el cuadro de nuevo.
+
+Para la prueba, abre un lote con `2 N.jpg` y `2.jpg`. Elige `non-private` para `N` y `semi-private recessed grip` para **Sin sufijo**. Carga otro lote con esos mismos sufijos, comprueba que se pide confirmación y cambia el valor de **Sin sufijo** a `semi-private t handle`. Revisa ambos resultados en la columna **Distintivo**.

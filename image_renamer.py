@@ -3,21 +3,27 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from image_detection import detect_designs
+from image_labels import BatchLabelsDialog, LabelOptionsDialog, LabelPreferences, label_settings_path
 from image_selection import images_in_folder, select_images
 
 
 class ImageRenamer(ttk.Frame):
-    def __init__(self, root):
+    def __init__(self, root, settings_path=None):
         super().__init__(root, padding=20)
         self.root = root
         self.folder = None
         self.images = []
+        self.settings_path = settings_path if settings_path is not None else label_settings_path()
+        self.suffixes = {}
+        self.label_rows = {}
+        self.batch_labels = None
         self.include_subfolders = tk.BooleanVar(self, False)
         self.source = tk.StringVar(self, "Abre una carpeta o selecciona archivos JPG o JPEG.")
         self.count = tk.StringVar(self, "0 imágenes")
+        self.label_status = tk.StringVar(self, "")
 
         root.title("Image Renamer")
-        root.geometry("820x500")
+        root.geometry("1000x540")
         root.minsize(520, 350)
         self.pack(fill="both", expand=True)
         self.columnconfigure(0, weight=1)
@@ -47,13 +53,15 @@ class ImageRenamer(ttk.Frame):
         table.grid(row=3, column=0, sticky="nsew")
         table.columnconfigure(0, weight=1)
         table.rowconfigure(0, weight=1)
-        self.image_list = ttk.Treeview(table, columns=("suffix", "review", "folder"))
+        self.image_list = ttk.Treeview(table, columns=("suffix", "label", "review", "folder"))
         self.image_list.heading("#0", text="Diseño / Archivo", anchor="w")
         self.image_list.heading("suffix", text="Sufijo", anchor="w")
+        self.image_list.heading("label", text="Distintivo", anchor="w")
         self.image_list.heading("review", text="Revisión", anchor="w")
         self.image_list.heading("folder", text="Carpeta", anchor="w")
         self.image_list.column("#0", width=250, stretch=False)
         self.image_list.column("suffix", width=105, stretch=False)
+        self.image_list.column("label", width=190, stretch=False)
         self.image_list.column("review", width=205, stretch=False)
         self.image_list.column("folder", width=185, minwidth=120)
         vertical = ttk.Scrollbar(table, orient="vertical", command=self.image_list.yview)
@@ -64,6 +72,42 @@ class ImageRenamer(ttk.Frame):
         horizontal.grid(row=1, column=0, sticky="ew")
 
         ttk.Label(self, textvariable=self.count).grid(row=4, column=0, sticky="w", pady=(10, 0))
+
+        labels = ttk.Frame(self)
+        labels.grid(row=5, column=0, sticky="ew", pady=(10, 0))
+        ttk.Button(labels, text="Configurar lista…", command=self.edit_label_options).pack(side="right")
+        self.label_button = ttk.Button(labels, text="Distintivos…", command=self.edit_batch_labels)
+        self.label_button.state(["disabled"])
+        self.label_button.pack(side="right", padx=(8, 8))
+        ttk.Label(labels, textvariable=self.label_status).pack(side="left")
+
+        try:
+            self.label_preferences = LabelPreferences.load(self.settings_path)
+        except (OSError, ValueError):
+            self.label_preferences = LabelPreferences()
+            messagebox.showwarning(
+                "Distintivos", "No se pudo leer la configuración. Se cargó la lista inicial.", parent=root,
+            )
+
+    def edit_label_options(self):
+        dialog = LabelOptionsDialog(
+            self.root, "Lista de distintivos", self.label_preferences, self.settings_path,
+        )
+        self.label_preferences = dialog.preferences
+
+    def edit_batch_labels(self):
+        if not self.suffixes:
+            return
+
+        dialog = BatchLabelsDialog(self.root, self.suffixes, self.label_preferences, self.settings_path)
+        self.label_preferences = dialog.preferences
+        if dialog.result is None:
+            return
+
+        self.batch_labels = dialog.result
+        for row, suffix in self.label_rows.items():
+            self.image_list.set(row, "label", self.batch_labels[suffix])
+        self.label_status.set("Distintivos confirmados")
 
     def open_folder(self):
         path = filedialog.askdirectory(parent=self.root, title="Abrir carpeta", mustexist=True)
@@ -90,6 +134,7 @@ class ImageRenamer(ttk.Frame):
         self.subfolder_checkbox.state(["disabled"])
         self.source.set("Archivos seleccionados")
         self.show_images(images)
+        self.edit_batch_labels()
 
     def refresh_folder(self):
         if self.folder is not None and not self.load_folder(self.folder):
@@ -109,6 +154,7 @@ class ImageRenamer(ttk.Frame):
         self.subfolder_checkbox.state(["!disabled"])
         self.source.set(str(folder))
         self.show_images(images)
+        self.edit_batch_labels()
         return True
 
     def show_images(self, images):
@@ -116,6 +162,9 @@ class ImageRenamer(ttk.Frame):
         groups = detect_designs(images)
         designs = len(groups) - (None in groups)
         needs_review = 0
+        self.suffixes.clear()
+        self.label_rows.clear()
+        self.batch_labels = None
 
         self.image_list.delete(*self.image_list.get_children())
         for number, group in groups.items():
@@ -127,12 +176,23 @@ class ImageRenamer(ttk.Frame):
                     folder = folder.relative_to(self.folder)
                 location = str(folder) if folder.parts else "Carpeta principal"
                 suffix = "" if image.suffix is None else image.suffix or "Sin sufijo"
-                self.image_list.insert(
+                row = self.image_list.insert(
                     parent, "end", text=image.path.name,
-                    values=(suffix, image.review_reason, location),
+                    values=(suffix, "", image.review_reason, location),
                 )
+                if image.suffix is not None:
+                    key = image.suffix.casefold()
+                    self.suffixes.setdefault(key, image.suffix)
+                    self.label_rows[row] = key
                 if image.review_reason:
                     needs_review += 1
+
+        if self.suffixes:
+            self.label_button.state(["!disabled"])
+            self.label_status.set("Distintivos pendientes de confirmar")
+        else:
+            self.label_button.state(["disabled"])
+            self.label_status.set("")
 
         if not images:
             self.count.set("No se encontraron imágenes JPG o JPEG.")
